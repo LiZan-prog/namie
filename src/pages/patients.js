@@ -2,7 +2,7 @@ import { STD } from '../config.js';
 import { condsOf } from '../lib/catalog.js';
 import { age } from '../lib/date.js';
 import { esc, opts } from '../lib/dom.js';
-import { detail } from './patient-detail.js';
+import { detail } from './patient-details.js';
 import { S } from '../supabase.js';
 
 export function plist() {

@@ -17,7 +17,7 @@ src/
     dashboard.js        refill dashboard, filters, Dispense buttons
     patients.js         patient list, condition counts, search
     add-patient.js      Add patient form
-    patient-detail.js   one patient: details, medication, notes, short-term, history
+    patient-details.js  one patient: details, medication, notes, short-term, history
     medications.js      edit the medication list per condition
   components/           pieces reused by several pages
     dispense-modal.js   the Dispense window
