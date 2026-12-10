@@ -1,16 +1,20 @@
-import { ago } from './lib/date.js';
+// Fixed lists used across the app. Change them here, in one place.
+export const OTHER = 'Other (specify)';
 
-export const CONDS = ['Asthma', 'Hypertension', 'Heart Failure', 'Diabetes Type 1', 'Diabetes Type 2', 'Epilepsy', 'Other (specify)'];
-export const STD = CONDS.filter(c => c !== 'Other (specify)');
-export const OTH = 'Other (specify)';
-export function seedCat() { return { 'Asthma': { meds: [{ n: 'Salbutamol', s: ['4mg'] }], alts: [{ n: 'Prednisone', s: ['5mg'] }] }, 'Hypertension': { meds: [{ n: 'Amlodipine', s: ['10mg'] }, { n: 'Nifedipine', s: ['10mg', '20mg'] }, { n: 'Moduretic', s: ['55mg'] }, { n: 'Furosemide', s: ['40mg'] }, { n: 'Atenolol', s: [] }, { n: 'Enalapril', s: ['5mg', '10mg', '20mg'] }], alts: [] }, 'Heart Failure': { meds: [{ n: 'Amlodipine', s: ['10mg'] }, { n: 'Nifedipine', s: ['10mg', '20mg'] }, { n: 'Moduretic', s: ['55mg'] }, { n: 'Furosemide', s: ['40mg'] }, { n: 'Atenolol', s: [] }, { n: 'Enalapril', s: ['5mg', '10mg', '20mg'] }], alts: [] }, 'Diabetes Type 1': { meds: [{ n: 'Soluble insulin', s: ['100 units/ml'] }, { n: 'Lente insulin', s: ['100 units/ml'] }, { n: 'Biphasic insulin', s: ['100 units/ml'] }], alts: [] }, 'Diabetes Type 2': { meds: [{ n: 'Metformin', s: ['500mg'] }, { n: 'Glibenclamide', s: ['5mg'] }], alts: [] }, 'Epilepsy': { meds: [{ n: 'Carbamazepine', s: ['200mg'] }], alts: [] } } }
+
+// Conditions that have their own medication list. "Other (specify)" is added by the forms.
+export const CONDITIONS = [
+  'Asthma',
+  'Hypertension',
+  'Heart Failure',
+  'Diabetes Type 1',
+  'Diabetes Type 2',
+  'Epilepsy',
+];
+
 export const FORMS = ['Tablet', 'Capsule', 'Syringe', 'Injectable Pen', 'Inhaler', 'Syrup'];
-export const DL = `<datalist id='stc'><option value='Malaria'><option value='Cough'><option value='UTI'><option value='STI'><option value='Fever / pain'><option value='Diarrhoea'><option value='Skin infection'></datalist>`;
-export const blankM = () => ({ med: '', medOther: '', str: '', strOther: '', form: 'Tablet', dose: '' });
-export const UNITS = ['days', 'weeks', 'months'];
-export const seed = () => [
-  { id: '1', pid: 'ID 0001', name: 'Patient One', phone: '+260 97 000 0001', cond: 'Asthma', med: 'Salbutamol', str: '4mg', form: 'Tablet', dose: '1 tablet twice daily', every: 30, last: ago(31), alt: '', reason: '', hist: [{ d: ago(31), alt: '' }] },
-  { id: '2', pid: 'ID 0002', name: 'Patient Two', phone: '+260 97 000 0002', cond: 'Asthma', med: 'Salbutamol', str: '4mg', form: 'Tablet', dose: '1 tablet daily', every: 30, last: ago(19), alt: 'Prednisone 5mg', reason: 'Salbutamol 4mg out of stock', hist: [{ d: ago(19), alt: 'Prednisone 5mg' }] },
-  { id: '3', pid: 'ID 0003', name: 'Patient Three', phone: '+260 97 000 0003', cond: 'Hypertension', med: 'Amlodipine', str: '10mg', form: 'Tablet', dose: '1 tablet every morning', every: 30, last: ago(26), alt: '', reason: '', hist: [{ d: ago(26), alt: '' }], more: [{ med: 'Enalapril', str: '10mg', form: 'Tablet', dose: '1 tablet daily' }], short: [{ id: 's1', d: ago(1), med: 'Coartem', str: '20/120mg', form: 'Tablet', dose: '4 tablets twice daily', cond: 'Malaria', days: 3 }] },
-  { id: '4', pid: 'ID 0004', name: 'Patient Four', phone: '+260 97 000 0004', cond: 'Diabetes Type 1', med: 'Soluble insulin', str: '100 units/ml', form: 'Injectable Pen', dose: '20 units at bedtime', every: 28, last: ago(28), alt: '', reason: '', hist: [{ d: ago(28), alt: '' }] },
-  { id: '5', pid: 'ID 0005', name: 'Patient Five', phone: '+260 97 000 0005', cond: 'Diabetes Type 2', med: 'Metformin', str: '500mg', form: 'Tablet', dose: '1 tablet twice daily with meals', every: 30, last: ago(9), alt: '', reason: '', hist: [{ d: ago(9), alt: '' }] }];
+export const SEX = ['Female', 'Male'];
+export const SHORT_TERM_REASONS = ['Malaria', 'Cough', 'UTI', 'STI', 'Fever / pain', 'Diarrhoea', 'Skin infection'];
+export const STATUSES = ['All statuses', 'Overdue', 'Substituted', 'Due within 7 days', 'On track'];
+export const DEFAULT_REFILL_DAYS = 30;
+          
