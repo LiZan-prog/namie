@@ -495,6 +495,10 @@ header h1 {
     grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr))
 }
 
+.rt td:not(:first-child):not(:last-child)::before {
+    display: none
+}
+
 .rt-d td:nth-child(2)::before {
     content: 'Condition'
 }
