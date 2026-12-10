@@ -1,6 +1,6 @@
 import { FORMS } from '../config.js';
 import { mline } from '../lib/catalog.js';
-import { fmt, today } from '../lib/dates.js';
+import { fmt, today } from '../lib/date.js';
 import { esc, opts } from '../lib/dom.js';
 import { stActive, stEnd } from '../lib/status.js';
 
