@@ -1,4 +1,4 @@
-import './styles.css';
+import './style.css';
 import { altBlk, setMode } from './components/dispense-modal.js';
 import { render } from './components/layout.js';
 import { CONDS, OTH, blankM } from './config.js';
