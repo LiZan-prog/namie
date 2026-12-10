@@ -163,7 +163,18 @@ main {
 .stat {
     padding: 18px;
     background: var(--tint);
-    border-color: transparent
+    border-color: transparent;
+    color: var(--fg);
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+    width: 100%
+}
+
+.stat:hover,
+.stat.on {
+    border-color: var(--acc);
+    background: var(--hov)
 }
 
 .stat:first-child b {

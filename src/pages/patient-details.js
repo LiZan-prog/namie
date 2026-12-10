@@ -10,13 +10,31 @@ import { ageFrom, fmt, today } from '../lib/date.js';
 import { $, esc, notify, opts, reportError, showLoadError, withBusy } from '../lib/dom.js';
 import { conditionsOf, dueInfo, medLine, shortTermActive, shortTermEnd } from '../lib/status.js';
 
+/** Build a label/value card row. @param {string} k - Label. @param {*} v - Value. @returns {string} HTML. */
 const kv = (k, v) => `<div><div class="sub" style="margin:0 0 2px">${k}</div><div style="font-weight:600">${v ? esc(v) : '—'}</div></div>`;
 
-// One patient: personal details, current medication, notes, short-term treatments, history.
+/**
+ * Render the patient-details page.
+ * @param {HTMLElement} view - Page container managed by src/main.js.
+ * @param {{params: string[], go: (hash: string) => void}} options - Route parameters and navigation callback.
+ * @returns {Promise<void>} Resolves after patient data is loaded and rendered.
+ */
+
+/**
+ * Render the patient-details page.
+ *
+ * Handles personal details, conditions, chronic medication, pharmacist notes,
+ * short-term treatments, dispense history, and patient deletion.
+ *
+ * @param {HTMLElement} view - Page container managed by src/main.js.
+ * @param {{params: string[], go: (hash: string) => void}} options - Route parameters and navigation callback.
+ * @returns {Promise<void>} Resolves after all patient data is loaded and rendered.
+ */
 export async function render(view, { params, go }) {
   const id = params[0];
   const s = { patient: null, catalog: {}, notes: [], history: [], picker: null };
 
+  /** Load patient, catalog, notes, and dispense history in parallel. @returns {Promise<void>} */
   async function load() {
     const [patient, catalog, notes, history] = await Promise.all([getPatient(id), listCatalog(), listNotes(id), listDispenses(id)]);
     s.patient = patient;
@@ -25,6 +43,7 @@ export async function render(view, { params, go }) {
     s.history = history;
   }
 
+  /** Reload page data and redraw, or report a reload error. @returns {Promise<void>} */
   async function reload() {
     try {
       await load();
@@ -34,12 +53,22 @@ export async function render(view, { params, go }) {
     }
   }
 
-  // Additional conditions as removable tags, plus the "Add condition" button.
+  /**
+   * Render removable additional conditions and the add-condition action.
+   * @param {Object} p - Patient record.
+   * @returns {string} Condition HTML.
+   */
   function conditionSlot(p) {
     return `${p.extra_conditions.map((c) => `<span class="pill" style="margin:0 6px 6px 0">${esc(c)}
       <button type="button" class="x" data-del-cond="${esc(c)}" aria-label="Remove ${esc(c)}" style="color:var(--mut);margin-left:4px;font-size:14px">×</button></span>`).join('')}<button type="button" class="btn sm" data-add-cond>+ Add condition</button>`;
   }
 
+  /**
+   * Render current chronic medication and refill fields.
+   * @param {Object} p - Patient record.
+   * @param {Object} info - dueInfo result.
+   * @returns {string} Medication section HTML.
+   */
   function medicationSection(p, info) {
     if (!p.medications.length) return '<p class="sub" style="margin:0">No medication has been dispensed yet.</p>';
     return `<div class="two" style="margin:0">
@@ -51,6 +80,11 @@ export async function render(view, { params, go }) {
       ${p.alt_medication ? kv('Alternative given', `${p.alt_medication} (${p.alt_reason})`) : ''}</div>`;
   }
 
+  /**
+   * Render the short-term treatment form and history.
+   * @param {Object} p - Patient record.
+   * @returns {string} Short-term section HTML.
+   */
   function shortTermSection(p) {
     const list = p.shortTerm;
     return `<div class="box sec"><h3>Short-term treatments</h3>
@@ -65,6 +99,7 @@ export async function render(view, { params, go }) {
         </tbody></table></div>` : ''}</div>`;
   }
 
+  /** Render the complete patient-details page. @returns {void} */
   function draw() {
     const p = s.patient;
     if (!p) {
@@ -105,6 +140,7 @@ export async function render(view, { params, go }) {
   }
 
   // ---- edit-details window ----
+  /** Open a modal for editing core patient and refill fields. @returns {void} */
   function openEdit() {
     const p = s.patient;
     const overlay = document.createElement('div');
@@ -121,7 +157,9 @@ export async function render(view, { params, go }) {
         <div class="acts" style="margin-top:20px"><button type="button" class="btn sm" data-close>Cancel</button><button class="btn p sm">Save</button></div>
       </form></div>`;
     view.appendChild(overlay);
+    /** Remove the edit modal and its keyboard listener. @returns {void} */
     const close = () => { document.removeEventListener('keydown', onKey); overlay.remove(); };
+    /** Close the edit modal when Escape is pressed. @param {KeyboardEvent} e - Key event. @returns {void} */
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
     overlay.addEventListener('click', (e) => { if (e.target === overlay || e.target.closest('[data-close]')) close(); });

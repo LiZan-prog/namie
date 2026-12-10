@@ -5,7 +5,12 @@ const SV = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="
 const EYE = SV + '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_OFF = SV + '<path d="M17.9 17.9A10.9 10.9 0 0112 19C5 19 1 12 1 12a18.5 18.5 0 015.1-5.9M9.9 5.1A10.9 10.9 0 0112 5c7 0 11 7 11 7a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/><path d="M14.1 14.1a3 3 0 11-4.2-4.2"/></svg>';
 
-// Sign-in screen. onSuccess() is called after a successful sign in.
+/**
+ * Render the sign-in screen.
+ * @param {HTMLElement} root - Application root element.
+ * @param {() => void} onSuccess - Callback invoked after successful authentication.
+ * @returns {void}
+ */
 export function renderLogin(root, onSuccess) {
   root.innerHTML = `<div class="login"><div class="box">
       <h1 style="font-size:24px;font-weight:700">Welcome to KMH Chronic Patient Care</h1>

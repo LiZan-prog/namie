@@ -13,30 +13,54 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const isConfigured = Boolean(url && key);
 const db = isConfigured ? createClient(url, key) : null;
 
-// Turns a Supabase { data, error } answer into data, or throws a readable error.
+/**
+ * Convert a Supabase result into data or throw an operation-specific error.
+ * @param {{data: *, error: Object|null}} result - Supabase query result.
+ * @param {string} what - Human-readable operation name.
+ * @returns {*} Supabase result data.
+ * @throws {Error} When Supabase returns an error.
+ */
 function check(result, what) {
   if (result.error) throw new Error(`${what}: ${result.error.message}`);
   return result.data;
 }
 
+/** Compare records by created_at so Supabase rows have a stable display order. */
 const byCreated = (a, b) => String(a.created_at).localeCompare(String(b.created_at));
 
 // ---------- sign in ----------
+/**
+ * Get the currently authenticated Supabase session.
+ * @returns {Promise<Object|null>} Session object, or null when signed out.
+ */
 export async function getSession() {
   const { data } = await db.auth.getSession();
   return data.session;
 }
 
+/**
+ * Subscribe to authentication state changes.
+ * @param {(session: Object|null) => void} callback - Invoked after auth state changes.
+ * @returns {void}
+ */
 export function onAuthChange(callback) {
   // setTimeout avoids calling the database from inside the auth callback (a known Supabase pitfall).
   db.auth.onAuthStateChange((_event, session) => setTimeout(() => callback(session), 0));
 }
 
+/**
+ * Sign in a pharmacist with email and password.
+ * @param {string} email - Supabase Auth email.
+ * @param {string} password - Supabase Auth password.
+ * @returns {Promise<void>}
+ * @throws {Error} When Supabase rejects the credentials.
+ */
 export async function signIn(email, password) {
   const { error } = await db.auth.signInWithPassword({ email, password });
   if (error) throw new Error(error.message);
 }
 
+/** End the current Supabase Auth session. @returns {Promise<void>} */
 export async function signOut() {
   await db.auth.signOut();
 }
@@ -44,6 +68,11 @@ export async function signOut() {
 // ---------- patients ----------
 const PATIENT_SELECT = '*, patient_medications(*), short_term_treatments(*)';
 
+/**
+ * Flatten nested Supabase relationships into the patient shape used by pages.
+ * @param {Object} p - Raw patient row with nested medication and treatment arrays.
+ * @returns {Object} Patient record with medications and shortTerm properties.
+ */
 function shape(p) {
   const { patient_medications, short_term_treatments, ...rest } = p;
   return {
@@ -56,11 +85,20 @@ function shape(p) {
   };
 }
 
+/**
+ * Load all patients with regular medications and short-term treatments.
+ * @returns {Promise<Object[]>} Patients sorted by database creation time.
+ */
 export async function listPatients() {
   const rows = check(await db.from('patients').select(PATIENT_SELECT).order('created_at'), 'Loading patients');
   return rows.map(shape);
 }
 
+/**
+ * Load one patient and all related records.
+ * @param {string} id - Patient UUID.
+ * @returns {Promise<Object|null>} Shaped patient, or null if absent.
+ */
 export async function getPatient(id) {
   const row = check(await db.from('patients').select(PATIENT_SELECT).eq('id', id).maybeSingle(), 'Loading patient');
   return row ? shape(row) : null;
@@ -68,6 +106,16 @@ export async function getPatient(id) {
 
 // fields: name, phone, dob, sex, address, condition, extra_conditions, refill_every, last_given, alt_medication, alt_reason
 // medications: [{ medication, strength, form, dose }]  (may be empty)
+/**
+ * Create a patient and optional initial medications and dispense record.
+ *
+ * If medication or dispense setup fails, the patient row is deleted so a
+ * partial registration is not left behind.
+ *
+ * @param {Object} fields - Patient table fields.
+ * @param {Object[]} medications - Initial regular medication rows.
+ * @returns {Promise<Object>} Inserted patient row.
+ */
 export async function createPatient(fields, medications) {
   const patient = check(await db.from('patients').insert(fields).select().single(), 'Saving patient');
   try {
@@ -96,29 +144,43 @@ export async function createPatient(fields, medications) {
   return patient;
 }
 
+/** Update editable patient fields. @param {string} id - Patient UUID. @param {Object} fields - Fields to update. @returns {Promise<void>} */
 export async function updatePatient(id, fields) {
   check(await db.from('patients').update(fields).eq('id', id), 'Updating patient');
 }
 
-// Replaces the patient's additional chronic conditions (the main one is patients.condition).
+/**
+ * Replace a patient's additional chronic conditions.
+ * @param {string} id - Patient UUID.
+ * @param {string[]} list - Additional condition names.
+ * @returns {Promise<void>}
+ */
 export async function setExtraConditions(id, list) {
   check(await db.from('patients').update({ extra_conditions: list }).eq('id', id), 'Saving conditions');
 }
 
+/** Delete a patient and cascade its related records. @param {string} id - Patient UUID. @returns {Promise<void>} */
 export async function deletePatient(id) {
   check(await db.from('patients').delete().eq('id', id), 'Deleting patient');
 }
 
 // ---------- regular medication ----------
+/** Add regular medication to a patient. @param {string} patientId - Patient UUID. @param {Object} med - Medication fields. @returns {Promise<void>} */
 export async function addMedication(patientId, med) {
   check(await db.from('patient_medications').insert({ ...med, patient_id: patientId }), 'Saving medication');
 }
 
+/** Remove a regular medication row. @param {string} id - Medication UUID. @returns {Promise<void>} */
 export async function removeMedication(id) {
   check(await db.from('patient_medications').delete().eq('id', id), 'Removing medication');
 }
 
 // ---------- dispensing ----------
+/**
+ * Load dispense history for a patient newest first.
+ * @param {string} patientId - Patient UUID.
+ * @returns {Promise<Object[]>} Dispense rows.
+ */
 export async function listDispenses(patientId) {
   return check(
     await db.from('dispenses').select('*').eq('patient_id', patientId)
@@ -127,6 +189,11 @@ export async function listDispenses(patientId) {
   );
 }
 
+/**
+ * Count substitute dispenses from an inclusive ISO date.
+ * @param {string} isoDate - YYYY-MM-DD start date.
+ * @returns {Promise<number>} Number of substitute records.
+ */
 export async function countSubstitutionsSince(isoDate) {
   const { count, error } = await db.from('dispenses')
     .select('id', { count: 'exact', head: true })
@@ -136,12 +203,34 @@ export async function countSubstitutionsSince(isoDate) {
   return count || 0;
 }
 
+/**
+ * Get patient IDs that had at least one substitute dispense from an inclusive date.
+ * @param {string} isoDate - YYYY-MM-DD start date.
+ * @returns {Promise<string[]>} Unique patient IDs.
+ */
+export async function listSubstitutionPatientIdsSince(isoDate) {
+  const rows = check(
+    await db.from('dispenses')
+      .select('patient_id')
+      .gte('dispensed_on', isoDate)
+      .neq('alternative', ''),
+    'Loading substitutions',
+  );
+  return [...new Set(rows.map((row) => row.patient_id))];
+}
+
 // opts: { date, newMedications, refillEvery, alternative, reason, shortTerm }
 //  - newMedications: [{ medication, strength, form, dose }] chosen in the window for conditions
 //    that have no medication on file yet (may be empty when the patient already has medication)
 //  - refillEvery is only used when the patient has no medication yet
 //  - alternative is '' when no substitute was given
 //  - shortTerm is optional: { medication, strength, form, dose, condition, days }
+/**
+ * Record a dispense and update the patient's refill state.
+ * @param {Object} patient - Patient record with medications.
+ * @param {Object} opts - Dispense options.
+ * @returns {Promise<void>}
+ */
 export async function recordDispense(patient, opts) {
   let meds = patient.medications;
   const firstTime = meds.length === 0;
@@ -176,15 +265,18 @@ export async function recordDispense(patient, opts) {
 
 // ---------- short-term treatments ----------
 // t: { prescribed_on, medication, strength, form, dose, condition, days }
+/** Add a short-term treatment. @param {string} patientId - Patient UUID. @param {Object} t - Treatment fields. @returns {Promise<void>} */
 export async function addShortTerm(patientId, t) {
   check(await db.from('short_term_treatments').insert({ ...t, patient_id: patientId }), 'Saving short-term treatment');
 }
 
+/** Remove a short-term treatment. @param {string} id - Treatment UUID. @returns {Promise<void>} */
 export async function removeShortTerm(id) {
   check(await db.from('short_term_treatments').delete().eq('id', id), 'Removing short-term treatment');
 }
 
 // ---------- pharmacist notes ----------
+/** Load newest-first pharmacist notes for a patient. @param {string} patientId - Patient UUID. @returns {Promise<Object[]>} */
 export async function listNotes(patientId) {
   return check(
     await db.from('notes').select('*').eq('patient_id', patientId).order('created_at', { ascending: false }),
@@ -192,16 +284,21 @@ export async function listNotes(patientId) {
   );
 }
 
+/** Add a pharmacist note. @param {string} patientId - Patient UUID. @param {string} body - Note text. @returns {Promise<void>} */
 export async function addNote(patientId, body) {
   check(await db.from('notes').insert({ patient_id: patientId, body }), 'Saving note');
 }
 
+/** Remove a pharmacist note. @param {string} id - Note UUID. @returns {Promise<void>} */
 export async function removeNote(id) {
   check(await db.from('notes').delete().eq('id', id), 'Removing note');
 }
 
 // ---------- medication catalog (the Medications page) ----------
-// Returns { [condition]: { meds: [{id,name,strengths}], alts: [{id,name,strengths}] } }
+/**
+ * Load the medication catalog grouped by condition.
+ * @returns {Promise<Object<string, {meds: Object[], alts: Object[]}>>}
+ */
 export async function listCatalog() {
   const rows = check(await db.from('medication_catalog').select('*').order('sort_order'), 'Loading medication list');
   const catalog = {};
@@ -214,14 +311,17 @@ export async function listCatalog() {
   return catalog;
 }
 
+/** Add a blank catalog row for editing. @param {string} condition - Condition name. @param {'medication'|'alternative'} kind - Catalog row kind. @returns {Promise<void>} */
 export async function addCatalogRow(condition, kind) {
   check(await db.from('medication_catalog').insert({ condition, kind, name: '', strengths: [] }), 'Adding medication');
 }
 
+/** Update a catalog row name and strength list. @param {string} id - Catalog UUID. @param {{name: string, strengths: string[]}} values - Updated values. @returns {Promise<void>} */
 export async function updateCatalogRow(id, { name, strengths }) {
   check(await db.from('medication_catalog').update({ name, strengths }).eq('id', id), 'Saving medication');
 }
 
+/** Delete a medication catalog row. @param {string} id - Catalog UUID. @returns {Promise<void>} */
 export async function deleteCatalogRow(id) {
   check(await db.from('medication_catalog').delete().eq('id', id), 'Removing medication');
 }
