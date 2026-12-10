@@ -1,19 +1,59 @@
-import { STD } from '../config.js';
-import { condsOf } from '../lib/catalog.js';
-import { age } from '../lib/date.js';
-import { esc, opts } from '../lib/dom.js';
-import { detail } from './patient-details.js';
-import { S } from '../supabase.js';
+import { CONDITIONS } from '../config.js';
+import { listPatients } from '../supabase.js';
+import { ageFrom } from '../lib/date.js';
+import { conditionsOf } from '../lib/status.js';
+import { $, esc, opts, showLoadError } from '../lib/dom.js';
 
-export function plist() {
-  if (S.view) { const p = S.pts.find(x => x.id === S.view); if (p) return detail(p); S.view = null }
-  const q = S.pq.toLowerCase(), rows = S.pts.filter(p => [p.name, p.pid, p.addr, p.village].some(x => String(x || '').toLowerCase().includes(q)) && (S.pc === 'All conditions' || (S.pc === 'Other' ? condsOf(p).some(c => !STD.includes(c)) : condsOf(p).includes(S.pc))));
-  const cl = [...STD, 'Other'];
-  const card = (c, l) => `<button type="button" class="box cc ${S.pc === c ? 'on' : ''}" data-a="pcf" data-c="${esc(c)}"><span>${esc(l)}</span><b>${c === 'All conditions' ? S.pts.length : c === 'Other' ? S.pts.filter(p => condsOf(p).some(x => !STD.includes(x))).length : S.pts.filter(p => condsOf(p).includes(c)).length}</b></button>`;
-  return `<div class="top"><h2>Patients</h2><button class="btn p" data-a="goAdd">+ Add patient</button></div>
- <div class="grid stats" style="margin-bottom:18px">${card('All conditions', 'All patients')}${cl.map(c => card(c, c)).join('')}</div>
- <div class="grid filters"><input id="pq" placeholder="Search by name, ID, address or village" value="${esc(S.pq)}"><select id="pc">${opts(['All conditions', ...cl], S.pc)}</select></div>
- <div class="tw"><table class="rt rt-p"><thead><tr><th>Patient</th><th>Sex</th><th>Age</th><th>Phone</th><th>Condition</th><th style="text-align:right">Details</th></tr></thead><tbody>
- ${rows.length ? rows.map(p => `<tr><td><b>${esc(p.name)}</b><div class="sub">${esc(p.pid)}</div></td><td>${esc(p.sex) || '—'}</td><td>${p.dob ? age(p.dob) : '—'}</td><td>${esc(p.phone) || '—'}</td><td>${condsOf(p).map(c => `<div>${esc(c)}</div>`).join('')}</td><td style="text-align:right"><button class="btn sm" data-a="viewp" data-id="${esc(p.id)}">View</button></td></tr>`).join('') : `<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--mut)">No patients found.</td></tr>`}
- </tbody></table></div>`;
+// Patient list: count per condition, search, condition filter, and a link to each patient.
+export async function render(view) {
+  const s = { patients: [], q: '', cond: 'All conditions' };
+  const groups = [...CONDITIONS, 'Other']; // "Other" = conditions typed in by hand
+
+  // A patient with several conditions is counted under each of them.
+  const inGroup = (p, c) => (c === 'Other'
+    ? conditionsOf(p).some((x) => !CONDITIONS.includes(x))
+    : conditionsOf(p).includes(c));
+
+  function drawList() {
+    const q = s.q.toLowerCase();
+    const rows = s.patients.filter(
+      (p) => (p.name.toLowerCase().includes(q) || p.pid.toLowerCase().includes(q)) &&
+        (s.cond === 'All conditions' || inGroup(p, s.cond)),
+    );
+    const card = (value, label, count) =>
+      `<button type="button" class="box cc ${s.cond === value ? 'on' : ''}" data-cond="${esc(value)}"><span>${esc(label)}</span><b>${count}</b></button>`;
+    $('#cards', view).innerHTML =
+      card('All conditions', 'All patients', s.patients.length) +
+      groups.map((c) => card(c, c, s.patients.filter((p) => inGroup(p, c)).length)).join('');
+    $('#pc', view).value = s.cond;
+    $('#rows', view).innerHTML = rows.length
+      ? rows.map((p) => {
+        const age = ageFrom(p.dob);
+        return `<tr><td><b>${esc(p.name)}</b><div class="sub">${esc(p.pid)}</div></td><td>${esc(p.sex) || '—'}</td><td>${age !== null ? age : '—'}</td><td>${esc(p.phone) || '—'}</td><td>${conditionsOf(p).map((c) => `<div>${esc(c)}</div>`).join('')}</td><td style="text-align:right"><a class="btn sm" href="#/patients/${esc(p.id)}">View</a></td></tr>`;
+      }).join('')
+      : `<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--mut)">No patients found.</td></tr>`;
+  }
+
+  function draw() {
+    view.innerHTML = `
+      <div class="top"><h2>Patients</h2><a class="btn p" href="#/patients/new">+ Add patient</a></div>
+      <div class="grid stats" id="cards" style="margin-bottom:18px"></div>
+      <div class="grid filters"><input id="pq" placeholder="Search by name or patient ID"><select id="pc">${opts(['All conditions', ...groups], s.cond)}</select></div>
+      <div class="tw"><table class="rt rt-p"><thead><tr><th>Patient</th><th>Sex</th><th>Age</th><th>Phone</th><th>Condition</th><th style="text-align:right">Details</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+    drawList();
+  }
+
+  view.addEventListener('input', (e) => { if (e.target.id === 'pq') { s.q = e.target.value; drawList(); } });
+  view.addEventListener('change', (e) => { if (e.target.id === 'pc') { s.cond = e.target.value; drawList(); } });
+  view.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-cond]');
+    if (c) { s.cond = c.dataset.cond; drawList(); }
+  });
+
+  try {
+    s.patients = await listPatients();
+    draw();
+  } catch (err) {
+    showLoadError(view, err);
+  }
 }

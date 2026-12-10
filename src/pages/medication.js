@@ -1,8 +1,72 @@
-import { STD } from '../config.js';
-import { esc } from '../lib/dom.js';
-import { S, save } from '../supabase.js';
+import { CONDITIONS } from '../config.js';
+import { addCatalogRow, deleteCatalogRow, listCatalog, updateCatalogRow } from '../supabase.js';
+import { esc, notify, reportError, showLoadError } from '../lib/dom.js';
 
-export function meds() {
-  const blk = (c, k, t, add) => { const o = S.cat[c]; return `<div class="sub" style="font-weight:600;margin:0 0 8px;color:var(--fg)">${t}</div>${o[k].map((m, i) => { const d = `data-c="${esc(c)}" data-k="${k}" data-i="${i}"`; return `<div class="mrow"><input data-f="n" ${d} value="${esc(m.n)}" placeholder="Medication name"><input data-f="s" ${d} value="${esc(m.s.join(', '))}" placeholder="Strengths, comma separated e.g. 10mg, 20mg"><button type="button" class="x" data-a="delmed" ${d} aria-label="Remove" style="color:var(--mut)">×</button></div>` }).join('')}<button type="button" class="btn sm" data-a="addmed" data-c="${esc(c)}" data-k="${k}">+ ${add}</button>` };
-  return `<div class="top"><h2>Medications</h2></div><p class="sub" style="margin:-8px 0 18px">The medications and alternatives for each condition. Changes save automatically and feed the dropdowns when adding or dispensing.</p>` + STD.map(c => { S.cat[c] = S.cat[c] || { meds: [], alts: [] }; return `<div class="box sec"><h3>${esc(c)}</h3>${blk(c, 'meds', 'Medications', 'Add medication')}<div style="height:16px"></div>${blk(c, 'alts', 'Alternative medications', 'Add alternative')}</div>` }).join('');
+// Medications page: the pharmacist edits the medication list for each condition
+// (names, strengths, and alternative medications). Changes save as soon as a field is left.
+export async function render(view) {
+  let catalog = {};
+
+  function block(condition, kind, title, addLabel) {
+    const list = (catalog[condition] || {})[kind === 'medication' ? 'meds' : 'alts'] || [];
+    return `<div class="sub" style="font-weight:600;margin:0 0 8px;color:var(--fg)">${title}</div>
+      ${list.map((m) => `<div class="mrow" data-row="${esc(m.id)}">
+        <input data-field="name" value="${esc(m.name)}" placeholder="Medication name" aria-label="Medication name">
+        <input data-field="strengths" value="${esc(m.strengths.join(', '))}" placeholder="Strengths, comma separated e.g. 10mg, 20mg" aria-label="Strengths">
+        <button type="button" class="x" data-delete="${esc(m.id)}" aria-label="Remove" style="color:var(--mut)">×</button></div>`).join('')}
+      <button type="button" class="btn sm" data-add="${kind}" data-cond="${esc(condition)}">+ ${addLabel}</button>`;
+  }
+
+  function draw() {
+    view.innerHTML = `<div class="top"><h2>Medications</h2></div>
+      <p class="sub" style="margin:-8px 0 18px">The medications and alternatives for each condition. Changes save automatically and feed the dropdowns when adding or dispensing.</p>
+      ${CONDITIONS.map((condition) => `<div class="box sec"><h3>${esc(condition)}</h3>
+        ${block(condition, 'medication', 'Medications', 'Add medication')}
+        <div style="height:16px"></div>
+        ${block(condition, 'alternative', 'Alternative medications', 'Add alternative')}</div>`).join('')}`;
+  }
+
+  async function reload() {
+    catalog = await listCatalog();
+    draw();
+  }
+
+  // Save a row when either of its fields is changed.
+  view.addEventListener('change', async (e) => {
+    const row = e.target.closest('[data-row]');
+    if (!row) return;
+    const name = row.querySelector('[data-field="name"]').value.trim();
+    const strengths = row.querySelector('[data-field="strengths"]').value
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
+    try {
+      await updateCatalogRow(row.dataset.row, { name, strengths });
+      notify('Saved');
+    } catch (err) {
+      reportError(err);
+    }
+  });
+
+  view.addEventListener('click', async (e) => {
+    const add = e.target.closest('[data-add]');
+    const del = e.target.closest('[data-delete]');
+    try {
+      if (add) {
+        await addCatalogRow(add.dataset.cond, add.dataset.add);
+        await reload();
+      } else if (del) {
+        await deleteCatalogRow(del.dataset.delete);
+        await reload();
+      }
+    } catch (err) {
+      reportError(err);
+    }
+  });
+
+  try {
+    await reload();
+  } catch (err) {
+    showLoadError(view, err);
+  }
 }
