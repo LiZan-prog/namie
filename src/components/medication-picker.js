@@ -1,67 +1,10 @@
-import { FORMS, OTHER } from '../config.js';
-import { medNamesFor, strengthsFor } from '../lib/catalog.js';
-import { opts, toggle } from '../lib/dom.js';
+import { CONDS, FORMS, OTH } from '../config.js';
+import { condsOf, formConds } from '../lib/catalog.js';
+import { esc, opts } from '../lib/dom.js';
+import { S } from '../supabase.js';
 
-// A block of fields for ONE medication: Medication + Strength dropdowns (from the catalog,
-// with an "Other (specify)" choice), Form, and Dose. Used when adding a patient, adding a
-// medication to a patient, and dispensing to a patient who has no medication for a condition yet.
-//
-//   conditions - one condition or a list of them; the dropdown shows their medications together
-//   optional   - true: the Medication field may be left empty ("Not dispensing now") and
-//                read() then returns null
-//
-// Returns { el, read }. Put "el" in the page; call read() on submit to get the values.
-export function createMedicationPicker(catalog, conditions, { optional = false } = {}) {
-  const el = document.createElement('div');
-  const names = medNamesFor(catalog, conditions);
-  el.innerHTML = `
-    <div class="two">
-      <div><label>Medication</label>
-        <select data-f="med"${optional ? '' : ' required'}><option value="">${optional ? 'Not dispensing now' : 'Select'}</option>${opts([...names, OTHER], '')}</select>
-        <input data-f="medOther" class="hide" placeholder="Specify medication" style="margin-top:8px"></div>
-      <div><label>Strength</label>
-        <select data-f="str"></select>
-        <input data-f="strOther" class="hide" placeholder="Specify strength" style="margin-top:8px"></div>
-    </div>
-    <div class="two">
-      <div><label>Form</label><select data-f="form">${opts(FORMS, 'Tablet')}</select></div>
-      <div><label>Dose and frequency</label><input data-f="dose" placeholder="e.g. 1 tablet twice daily"></div>
-    </div>`;
-
-  const f = (name) => el.querySelector(`[data-f="${name}"]`);
-
-  function fillStrengths() {
-    const list = strengthsFor(catalog, conditions, f('med').value);
-    f('str').innerHTML = `<option value="">Not specified</option>${opts([...list, OTHER], '')}`;
-    syncOther();
-  }
-
-  function syncOther() {
-    const medOther = f('med').value === OTHER;
-    const strOther = f('str').value === OTHER;
-    toggle(f('medOther'), medOther);
-    f('medOther').required = medOther;
-    toggle(f('strOther'), strOther);
-    f('strOther').required = strOther;
-  }
-
-  el.addEventListener('change', (e) => {
-    if (e.target === f('med')) fillStrengths();
-    else syncOther();
-  });
-  fillStrengths();
-
-  function read() {
-    if (optional && !f('med').value) return null;
-    const med = f('med').value === OTHER ? f('medOther').value : f('med').value;
-    const str = f('str').value === OTHER ? f('strOther').value : f('str').value;
-    return {
-      medication: med.trim(),
-      strength: str.trim(),
-      form: f('form').value,
-      dose: f('dose').value.trim() || 'Standard dosage',
-    };
-  }
-
-  return { el, read };
-}
+export const extraConds = f => f.extra.map((r, i) => `<div style="margin-top:8px;display:flex;gap:6px;align-items:flex-start"><div style="flex:1;min-width:0"><select name="x${i}_cond" aria-label="Additional condition ${i + 1}">${opts(CONDS, r.cond)}</select>${r.cond === OTH ? `<input name="x${i}_custom" required placeholder="Specify condition" style="margin-top:8px" value="${esc(r.custom)}">` : ''}</div><button type="button" class="btn sm" data-a="delCond" data-i="${i}">Remove</button></div>`).join('') + `<button type="button" class="btn sm" data-a="addCond" style="margin-top:8px">+ Add another condition</button>`;
+export function medPick(pf, cond, o) { const all = [].concat(cond).flatMap(c => (S.cat[c] || { meds: [] }).meds), ml = [...new Set(all.filter(m => m.n).map(m => m.n))], sl = [...new Set(all.filter(m => m.n === o.med).flatMap(m => m.s))]; const sel = (k, list, ph) => `<select name='${pf}${k}' required><option value=''>Select</option>${opts([...list, OTH], o[k])}</select>${o[k] === OTH ? `<input name='${pf}${k}Other' required placeholder='${ph}' style='margin-top:8px' value='${esc(o[k + 'Other'])}'>` : ''}`; return `<div class='two'><div><label>Medication</label>${sel('med', ml, 'Specify medication')}</div><div><label>Strength</label>${sel('str', sl, 'Specify strength')}</div></div><div class='two'><div><label>Form</label><select name='${pf}form'>${opts(FORMS, o.form)}</select></div><div><label>Dose and frequency</label><input name='${pf}dose' placeholder='e.g. 1 tablet daily' value='${esc(o.dose)}'></div></div>` }
+export function moreRows(f) { return f.more.map((r, i) => `<div class='sb'><div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px'><b style='font-size:13px'>Additional medication ${i + 1}</b><button type='button' class='btn sm' data-a='delMore' data-i='${i}'>Remove</button></div>${medPick('m' + i + '_', formConds(f), r)}</div>`).join('') + `<button type='button' class='btn sm' data-a='addMore' style='margin-bottom:14px'>+ Add another medication</button>` }
+export function condAdd(p) { const ex = p.extra || []; return `<div style="margin-top:14px">${ex.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">${ex.map((c, i) => `<span class="pill">${esc(c)} <button type="button" class="x" data-a="delcond" data-i="${i}" aria-label="Remove ${esc(c)}" style="color:var(--mut);margin-left:4px">×</button></span>`).join('')}</div>` : ''}${S.addCondP ? `<form id="cf" class="sb" style="margin:0"><label>Additional chronic condition</label><select id="ncsel" name="ncsel" required><option value="">Select</option>${opts(CONDS.filter(c => !condsOf(p).includes(c)), S.nc.cond)}</select>${S.nc.cond === OTH ? `<input id="ncother" required placeholder="Specify condition" style="margin-top:8px" value="${esc(S.nc.custom)}">` : ''}<div class="acts" style="margin-top:12px"><button type="button" class="btn sm" data-a="cancelCond">Cancel</button><button class="btn p sm">Add condition</button></div></form>` : `<button type="button" class="btn sm" data-a="addCondP">+ Add another condition</button>`}</div>` }
+export function medAdd(p) { return `<div style='margin-top:14px'>${S.addMed ? `<form id='mf' class='sb' style='margin:0'>${medPick('nm_', condsOf(p), S.nm)}<div class='acts'><button type='button' class='btn sm' data-a='cancelMed'>Cancel</button><button class='btn p sm'>Add medication</button></div></form>` : `<button type='button' class='btn sm' data-a='addMed'>+ Add medication</button>`}</div>` }

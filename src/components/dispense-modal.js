@@ -1,131 +1,31 @@
-import { DEFAULT_REFILL_DAYS, OTHER } from '../config.js';
-import { recordDispense } from '../supabase.js';
-import { altLabels, conditionsFor } from '../lib/catalog.js';
-import { esc, notify, opts, toggle, withBusy } from '../lib/dom.js';
-import { today } from '../lib/date.js';
-import { conditionsOf, medLine } from '../lib/status.js';
-import { createMedicationPicker } from './medication-picker.js';
-import { readShortTerm, setShortTermRequired, shortTermFields } from './short-term-fields.js';
+import { STM } from './short-term-fields.js';
+import { FORMS, OTH, UNITS } from '../config.js';
+import { allMeds, altList, condFor, condsOf, mline, uncovered } from '../lib/catalog.js';
+import { day, durTxt, today } from '../lib/dates.js';
+import { $, FS, esc, opts } from '../lib/dom.js';
+import { S } from '../supabase.js';
 
-// The "Dispense medication" window. Used from the Dashboard and from a patient's page.
-//   host    - element to attach the window to
-//   patient - patient object (with .medications)
-//   catalog - medication catalog
-//   onDone  - called after a successful save, so the page can reload its data
-//
-// A patient can have several conditions. Conditions that already have a medication on file are
-// dispensed as usual; for conditions with none yet, the window offers a medication to add.
-export function openDispenseModal({ host, patient, catalog, onDone }) {
-  const conds = conditionsOf(patient);
-  const meds = patient.medications;
-  const hasMeds = meds.length > 0;
-  const alts = altLabels(catalog, conds);
-  const uncovered = conds.filter((c) => !meds.some((m) => conditionsFor(catalog, [c], m.medication).length));
-  const pickers = uncovered.map((c) => ({ cond: c, picker: createMedicationPicker(catalog, [c], { optional: true }) }));
-
-  const rxLine = (m) => {
-    const forConds = conditionsFor(catalog, conds, m.medication);
-    return `<div>${esc(medLine(m))}<div class="sub" style="font-weight:400">${esc(m.dose)}${forConds.length ? ' · for ' + esc(forConds.join(', ')) : ''}</div></div>`;
-  };
-
-  const overlay = document.createElement('div');
-  overlay.className = 'ov';
-  overlay.innerHTML = `
-    <div class="box modal" role="dialog" aria-modal="true" aria-label="Dispense medication">
-      <div class="mh"><div><b>Dispense medication</b><div class="sub">${esc(patient.name)} (${esc(patient.pid)})</div></div>
-        <button type="button" class="x" data-close aria-label="Close">×</button></div>
-      <form class="mb">
-        ${hasMeds ? `<label>Standard prescription</label><div class="rx">${meds.map(rxLine).join('')}</div>` : ''}
-        ${uncovered.length
-          ? `<label style="margin-top:14px">${hasMeds ? 'Other conditions with no medication on file' : 'Medication by condition'}</label><div id="newmeds"></div>`
-          : ''}
-        ${hasMeds ? '' : `<label>Refill every (days)</label><input name="every" type="number" min="1" value="${DEFAULT_REFILL_DAYS}">`}
-        <label style="margin-top:14px">Dispensed date</label>
-        <input type="date" name="date" required value="${today()}">
-        <label class="chk" style="margin-top:14px"><input type="checkbox" name="isAlt">Alternative medication substituted</label>
-        <div id="altbox" class="hide" style="margin-top:12px">
-          <label>Alternative given</label>
-          <select name="altsel"><option value="">Select</option>${opts([...alts, OTHER], '')}</select>
-          <input name="altother" class="hide" placeholder="Specify alternative" style="margin-top:8px">
-          <label style="margin-top:10px">Reason for substitution</label>
-          <input name="reason" placeholder="e.g. Out of stock">
-        </div>
-        <label class="chk" style="margin-top:14px"><input type="checkbox" name="isSt">Also prescribe a short-term treatment</label>
-        <div id="stbox" class="hide" style="margin-top:12px">${shortTermFields('dst_')}</div>
-        <div class="acts" style="margin-top:20px">
-          <button type="button" class="btn sm" data-close>Cancel</button>
-          <button class="btn p sm">Confirm dispense</button>
-        </div>
-      </form>
-    </div>`;
-  host.appendChild(overlay);
-
-  const slot = overlay.querySelector('#newmeds');
-  if (slot) {
-    pickers.forEach(({ cond, picker }) => {
-      const wrap = document.createElement('div');
-      wrap.className = 'sb';
-      wrap.innerHTML = `<b style="font-size:13px;display:block;margin-bottom:10px">${esc(cond)}</b>`;
-      wrap.appendChild(picker.el);
-      slot.appendChild(wrap);
-    });
+export const altRow = (al, rm) => `<div class="arow" style="margin-top:8px;display:flex;gap:6px;align-items:flex-start"><div style="flex:1;min-width:0"><select class="asel"${rm ? ' required' : ''}><option value="">Select</option>${opts([...al, OTH], '')}</select><input class="aoth hide" placeholder="Specify alternative" style="margin-top:8px"></div>${rm ? `<button type="button" class="btn sm" data-a="rmAlt" aria-label="Remove alternative">Remove</button>` : ''}</div>`;
+export const altBlk = (i, rm) => `<div class='sb ablk' style='background:var(--bg)'><div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px'><b style='font-size:13px'>Alternative medication</b>${rm ? `<button type='button' class='btn sm' data-a='rmAlt'>Remove</button>` : ''}</div><label>Medication</label><input name='al${i}_med' required list='alml' placeholder='Medication name'><div class='two' style='margin:10px 0 0'><div><label>Strength</label><input name='al${i}_str' placeholder='e.g. 5mg'></div><div><label>Form</label><select name='al${i}_form'>${opts(FORMS, 'Tablet')}</select></div></div><label style='margin-top:10px'>Dose and frequency</label><input name='al${i}_dose' placeholder='e.g. 1 tablet twice daily'><div class='two' style='margin:10px 0 0'><div><label>Medication is for</label><input name='al${i}_dur' type='number' min='1' placeholder='e.g. 7'></div><div><label>Unit</label><select name='al${i}_unit'>${opts(UNITS, 'days')}</select></div></div></div>`;
+export function setMode(m) { ['cur', 'st', 'alt'].forEach(k => { const f = $('#dm_' + k); if (!f) return; f.classList.toggle('hide', k !== m); f.disabled = k !== m }); document.querySelectorAll('#df .cc').forEach(l => l.classList.toggle('on', l.querySelector('input').value === m)) }
+export function dispTop(p) {
+  const ms = allMeds(p), u = uncovered(p); let h = '';
+  if (ms.length) h += `<label>Current medication${condsOf(p).length > 1 ? ' (all conditions)' : ''}</label><div class='rx'>${ms.map((m, j) => { const c = condFor(p, m); return `<div style='${j ? 'margin-top:10px;padding-top:10px;border-top:1px solid var(--bd2)' : ''}'><div style='display:flex;justify-content:space-between;align-items:flex-start;gap:8px'><div>${esc(mline(m))}<div class='sub' style='font-weight:400'>${esc(m.dose)}${m.dur ? ' · ' + esc(durTxt(m)) : ''}${c.length ? ' · for ' + esc(c.join(', ')) : ''}</div></div><div style='display:flex;gap:6px;flex:none'><button type='button' class='btn sm hide' data-a='cancelEditMed' data-i='${j}'>Cancel</button><button type='button' class='btn sm' data-a='editMed' data-i='${j}' aria-label='Edit ${esc(m.med)}'>Edit</button></div></div><div id='em${j}' class='sb hide' style='margin:10px 0 0;background:var(--bg)'><label>Medication</label><input name='em${j}_med' list='eml${j}' value='${esc(m.med)}' placeholder='Medication name'><datalist id='eml${j}'>${[...new Set(condsOf(p).flatMap(c => ((S.cat[c] || {}).meds || []).map(x => x.n).filter(Boolean)))].map(n => `<option value='${esc(n)}'>`).join('')}</datalist><div class='two' style='margin:10px 0 0'><div><label>Strength</label><input name='em${j}_str' value='${esc(m.str)}' placeholder='e.g. 10mg'></div><div><label>Form</label><select name='em${j}_form'>${opts(FORMS, m.form || 'Tablet')}</select></div></div><label style='margin-top:10px'>Dose and frequency</label><input name='em${j}_dose' value='${esc(m.dose)}' placeholder='e.g. 1 tablet twice daily'><div class='two' style='margin:10px 0 0'><div><label>Medication is for</label><input name='em${j}_dur' type='number' min='1' value='${esc(m.dur || '')}' placeholder='e.g. 2'></div><div><label>Unit</label><select name='em${j}_unit'>${opts(UNITS, m.unit || 'days')}</select></div></div></div></div>` }).join('')}</div>`;
+  if (u.length) {
+    h += `<label style='margin-top:14px'>${ms.length ? 'Other conditions with no medication on file' : 'Medication by condition'}</label>` + u.map((c, i) => { const o = ((S.cat[c] || {}).meds || []).filter(m => m.n); return `<div class='sb'><b style='font-size:13px'>${esc(c)}</b><div class='two' style='margin:10px 0 0'><div><label>Medication</label><select name='cm${i}_med'><option value=''>${ms.length ? 'Not dispensing now' : 'Select'}</option>${opts(o.map(m => m.n), '')}</select></div><div><label>Strength</label><input name='cm${i}_str' placeholder='e.g. ${esc((o[0] && o[0].s[0]) || '10mg')}'></div></div><div class='two' style='margin:10px 0 0'><div><label>Form</label><select name='cm${i}_form'>${opts(FORMS, 'Tablet')}</select></div><div><label>Dose and frequency</label><input name='cm${i}_dose' placeholder='e.g. 1 tablet daily'></div></div><div class='two' style='margin:10px 0 0'><div><label>Medication is for</label><input name='cm${i}_dur' type='number' min='1' placeholder='e.g. 30'></div><div><label>Unit</label><select name='cm${i}_unit'>${opts(UNITS, 'days')}</select></div></div></div>` }).join('');
   }
-
-  const form = overlay.querySelector('form');
-  setShortTermRequired(form, 'dst_', false);
-
-  function close() {
-    document.removeEventListener('keydown', onKey);
-    overlay.remove();
-  }
-  function onKey(e) { if (e.key === 'Escape') close(); }
-  document.addEventListener('keydown', onKey);
-
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay || e.target.closest('[data-close]')) close();
-  });
-
-  form.addEventListener('change', (e) => {
-    const t = e.target;
-    if (t.name === 'isAlt') {
-      toggle(overlay.querySelector('#altbox'), t.checked);
-      form.elements.altsel.required = t.checked;
-      form.elements.reason.required = t.checked;
-    } else if (t.name === 'altsel') {
-      toggle(form.elements.altother, t.value === OTHER);
-      form.elements.altother.required = t.value === OTHER;
-    } else if (t.name === 'isSt') {
-      toggle(overlay.querySelector('#stbox'), t.checked);
-      setShortTermRequired(form, 'dst_', t.checked);
-    }
-  });
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const newMedications = pickers.map((r) => r.picker.read()).filter(Boolean);
-    if (!hasMeds && !newMedications.length) {
-      notify('Select a medication for at least one condition.', 'err');
-      return;
-    }
-    const isAlt = form.elements.isAlt.checked;
-    const alternative = isAlt
-      ? (form.elements.altsel.value === OTHER ? form.elements.altother.value : form.elements.altsel.value).trim()
-      : '';
-    const ok = await withBusy(e.submitter, async () => {
-      await recordDispense(patient, {
-        date: form.elements.date.value,
-        newMedications,
-        refillEvery: Number(form.elements.every && form.elements.every.value) || DEFAULT_REFILL_DAYS,
-        alternative,
-        reason: isAlt ? form.elements.reason.value.trim() : '',
-        shortTerm: form.elements.isSt.checked ? readShortTerm(form, 'dst_') : null,
-      });
-      return true;
-    });
-    if (ok) {
-      close();
-      notify('Dispense recorded');
-      await onDone();
-    }
-  });
+  if (S.dispErr) h += `<div class='sub' style='color:var(--fg);font-weight:600;margin-top:8px'>${esc(S.dispErr)}</div>`;
+  return h
+}
+export const nxBlk = p => { const ms = allMeds(p); return `<div class='sb' style='margin-top:14px'><b style='font-size:13px'>Next refill</b><div class='two' style='margin:10px 0 0'><div><label>Refill in</label><select name='nxi'><option value='auto'>Same day for all medicines (from duration)</option><option value='7'>1 week (7 days)</option><option value='14'>2 weeks (14 days)</option><option value='21'>21 days</option><option value='30'>30 days</option><option value='custom'>Choose a date</option></select></div><div><label>Date (if choosing a date)</label><input type='date' name='nxd' min='${today()}'></div></div>${ms.length > 1 ? `<div class='sub' style='margin:12px 0 6px'>All medicines are collected on the same day by default. Set a date below only for a medicine that should be refilled on a different day.</div>` + ms.map((m, j) => `<label>${esc(m.med)}</label><input type='date' name='nx${j}' min='${today()}' style='margin-bottom:8px'>`).join('') : ''}</div>` };
+export function modal() {
+  const p = S.disp; if (!p) return '';
+  const al = altList(p);
+  return `<div class="ov"><div class="box modal"><div class="mh"><div><b>Dispense medication</b><div class="sub">${esc(p.name)} (${esc(p.pid)})</div></div><button class="x" data-a="closeDisp">×</button></div>
+ <form id="df" class="mb"><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:14px">${[['cur', 'Current medication'], ['st', 'Short-term medication'], ['alt', 'Alternative medication']].map(([k, l]) => `<label class="box cc chk${k === 'cur' ? ' on' : ''}" style="font-size:12px;font-weight:600"><input type="radio" name="mode" value="${k}" ${k === 'cur' ? 'checked' : ''} style="width:auto;padding:0">${l}</label>`).join('')}</div><fieldset id="dm_cur" style="${FS}">${dispTop(p)}${(p.med || uncovered(p).length) ? '' : `<label>Medication</label><input name="nmed" required placeholder="e.g. Salbutamol"><div class="two" style="margin:12px 0 0"><div><label>Strength</label><input name="nstr" placeholder="e.g. 4mg"></div><div><label>Form</label><select name="nform">${opts(FORMS, 'Tablet')}</select></div></div><div class="two" style="margin:12px 0 0"><div><label>Dose and frequency</label><input name="ndose" placeholder="e.g. 1 tablet twice daily"></div></div><div class="two" style="margin:12px 0 0"><div><label>Medication is for</label><input name="ndur" type="number" min="1" value="30"></div><div><label>Unit</label><select name="nunit">${opts(UNITS, 'days')}</select></div></div>`}
+ ${nxBlk(p)}</fieldset>
+ <fieldset id="dm_st" class="hide" disabled style="${FS}">${STM}</fieldset>
+ <fieldset id="dm_alt" class="hide" disabled style="${FS}"><datalist id="alml">${[...new Set(condsOf(p).flatMap(c => ((S.cat[c] || {}).alts || []).map(a => a.n).filter(Boolean)))].map(n => `<option value="${esc(n)}">`).join('')}</datalist><div id="arows">${altBlk(0, false)}</div><button type="button" class="btn sm" data-a="addAlt" style="margin-top:4px">+ Add another alternative</button><label style="margin-top:12px">Reason for substitution</label><input name="reason" required placeholder="e.g. Out of stock"></fieldset>
+ <label style="margin-top:14px">Dispensed date</label><input type="date" name="d" required value="${today()}">
+ <div class="acts" style="margin-top:20px"><button type="button" class="btn sm" data-a="closeDisp">Cancel</button><button class="btn p sm">Confirm dispense</button></div></form></div></div>`;
 }
