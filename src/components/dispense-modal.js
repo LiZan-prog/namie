@@ -1,7 +1,7 @@
 import { STM } from './short-term-fields.js';
 import { FORMS, OTH, UNITS } from '../config.js';
 import { allMeds, altList, condFor, condsOf, mline, uncovered } from '../lib/catalog.js';
-import { day, durTxt, today } from '../lib/dates.js';
+import { day, durTxt, today } from '../lib/date.js';
 import { $, FS, esc, opts } from '../lib/dom.js';
 import { S } from '../supabase.js';
 

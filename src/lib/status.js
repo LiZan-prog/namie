@@ -1,5 +1,5 @@
 import { allMeds, condsOf, medNames } from './catalog.js';
-import { day, iso, today } from './dates.js';
+import { day, iso, today } from './date.js';
 import { S } from '../supabase.js';
 
 export const stActive = s => day(today()) <= day(s.d) + Number(s.days) - 1;

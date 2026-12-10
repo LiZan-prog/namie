@@ -3,7 +3,7 @@ import { altBlk, setMode } from './components/dispense-modal.js';
 import { render } from './components/layout.js';
 import { CONDS, OTH, blankM } from './config.js';
 import { allMeds, condsOf, mline, tgt, uncovered } from './lib/catalog.js';
-import { day, iso, toDays, today } from './lib/dates.js';
+import { day, iso, toDays, today } from './lib/date.js';
 import { $, EYE } from './lib/dom.js';
 import { S, blank, save, saveCat } from './supabase.js';
 
