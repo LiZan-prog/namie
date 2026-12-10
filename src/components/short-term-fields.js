@@ -1,8 +1,34 @@
-import { FORMS } from '../config.js';
-import { mline } from '../lib/catalog.js';
-import { fmt, today } from '../lib/date.js';
+import { FORMS, SHORT_TERM_REASONS } from '../config.js';
 import { esc, opts } from '../lib/dom.js';
-import { stActive, stEnd } from '../lib/status.js';
 
-export function stSec(p) { const l = p.short || []; return `<div class='box sec'><h3>Short-term treatments</h3><p class='sub' style='margin:-6px 0 12px'>Other drugs prescribed during a visit, e.g. for malaria, cough, UTI or STI. These are separate from the chronic medication and do not affect refill dates.</p><form id='sf'><div class='two'><div><label>Medication</label><input name='med' required placeholder='e.g. Coartem'></div><div><label>Strength</label><input name='str' placeholder='e.g. 20/120mg'></div></div><div class='two'><div><label>Form</label><select name='form'>${opts(FORMS, 'Tablet')}</select></div><div><label>Dose and frequency</label><input name='dose' placeholder='e.g. 4 tablets twice daily'></div></div><div class='two'><div><label>Condition being treated</label><input name='cond' required list='stc' placeholder='e.g. Malaria'></div><div><label>Number of days</label><input name='days' type='number' min='1' max='14' value='5' required></div></div><div class='two'><div><label>Date prescribed</label><input name='d' type='date' required value='${today()}'></div></div><div class='acts'><button class='btn p sm'>Add treatment</button></div></form>${l.length ? `<div class='tw' style='margin-top:16px'><table style='min-width:640px'><thead><tr><th>Medication</th><th>For</th><th>Prescribed</th><th>Ends</th><th>Status</th><th></th></tr></thead><tbody>${l.map((s, i) => `<tr><td>${esc(mline(s))}<div class='sub'>${esc(s.dose)}</div></td><td>${esc(s.cond)}</td><td>${fmt(s.d)}</td><td>${fmt(stEnd(s))}</td><td>${stActive(s) ? '<span class=pill>Active</span>' : '<span class=sub>Completed</span>'}</td><td style='text-align:right'><button type='button' class='x' data-a='delst' data-i='${i}' aria-label='Remove treatment' style='color:var(--mut)'>×</button></td></tr>`).join('')}</tbody></table></div>` : ''}</div>` }
-export const STM = `<div id='dstf'><label>Medication</label><input name='stmed' required placeholder='e.g. Coartem'><div class='two' style='margin:12px 0 0'><div><label>Strength</label><input name='ststr' placeholder='e.g. 20/120mg'></div><div><label>Form</label><select name='stform'>${opts(FORMS, 'Tablet')}</select></div></div><div class='two' style='margin:12px 0 0'><div><label>Dose and frequency</label><input name='stdose' placeholder='e.g. 4 tablets twice daily'></div><div><label>Number of days</label><input name='stdays' type='number' min='1' max='14' value='5'></div></div><label style='margin-top:12px'>Condition being treated</label><input name='stcond' required list='stc' placeholder='e.g. Malaria'></div>`;
+// Fields for a short-term treatment (e.g. Coartem for malaria, 3 days).
+// "p" is a prefix for the field names, so the same fields can sit in two different forms.
+export function shortTermFields(p) {
+  return `
+      <div class="two"><div><label>Medication</label><input name="${p}med" placeholder="e.g. Coartem"></div>
+            <div><label>Strength</label><input name="${p}str" placeholder="e.g. 20/120mg"></div></div>
+                <div class="two"><div><label>Form</label><select name="${p}form">${opts(FORMS, 'Tablet')}</select></div>
+                      <div><label>Dose and frequency</label><input name="${p}dose" placeholder="e.g. 4 tablets twice daily"></div></div>
+                          <div class="two"><div><label>Condition being treated</label><input name="${p}cond" list="${p}list" placeholder="e.g. Malaria"></div>
+                                <div><label>Number of days</label><input name="${p}days" type="number" min="1" max="14" value="5"></div></div>
+                                    <datalist id="${p}list">${SHORT_TERM_REASONS.map((r) => `<option value="${esc(r)}">`).join('')}</datalist>`;
+                                    }
+
+                                    // Make the key fields required (or not), e.g. only when a checkbox is ticked.
+                                    export function setShortTermRequired(form, p, required) {
+                                      form.elements[p + 'med'].required = required;
+                                        form.elements[p + 'cond'].required = required;
+                                        }
+
+                                        export function readShortTerm(form, p) {
+                                          const v = (n) => form.elements[p + n].value.trim();
+                                            return {
+                                                medication: v('med'),
+                                                    strength: v('str'),
+                                                        form: form.elements[p + 'form'].value,
+                                                            dose: v('dose') || 'Standard dosage',
+                                                                condition: v('cond'),
+                                                                    days: Math.min(14, Math.max(1, Number(v('days')) || 5)),
+                                                                      };
+                                                                      }
+                                                                      
