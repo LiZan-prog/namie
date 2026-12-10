@@ -4,7 +4,7 @@ import { $ } from '../lib/dom.js';
 import { addForm } from '../pages/add-patient.js';
 import { dash } from '../pages/dashboard.js';
 import { login } from '../pages/login.js';
-import { meds } from '../pages/medications.js';
+import { meds } from '../pages/medication.js';
 import { plist } from '../pages/patients.js';
 import { S } from '../supabase.js';
 

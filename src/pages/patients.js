@@ -1,6 +1,6 @@
 import { STD } from '../config.js';
 import { condsOf } from '../lib/catalog.js';
-import { age } from '../lib/dates.js';
+import { age } from '../lib/date.js';
 import { esc, opts } from '../lib/dom.js';
 import { detail } from './patient-detail.js';
 import { S } from '../supabase.js';

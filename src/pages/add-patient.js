@@ -1,7 +1,7 @@
 import { extraConds, moreRows } from '../components/medication-picker.js';
 import { CONDS, FORMS, OTH } from '../config.js';
 import { altLabels, formConds } from '../lib/catalog.js';
-import { today } from '../lib/dates.js';
+import { today } from '../lib/date.js';
 import { esc, opts } from '../lib/dom.js';
 import { S } from '../supabase.js';
 

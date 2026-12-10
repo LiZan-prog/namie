@@ -1,9 +1,9 @@
 import { STD } from '../config.js';
 import { allMeds, condsOf, medNames, mline } from '../lib/catalog.js';
-import { day, fmt, today } from '../lib/dates.js';
+import { day, fmt, today } from '../lib/date.js';
 import { esc, opts } from '../lib/dom.js';
 import { filtered, info, metrics, stActive, stEnd } from '../lib/status.js';
-import { meds } from './medications.js';
+import { meds } from './medication.js';
 import { S } from '../supabase.js';
 
 export function medCell(p) { const st = (p.short || []).filter(stActive).map(s => `<div class='sub'>Short-term: ${esc(mline(s))} for ${esc(s.cond)}, until ${fmt(stEnd(s))}</div>`).join(''); const more = (p.more || []).map(m => `<div>${esc(mline(m))}</div>`).join(''); return (p.alt ? `${p.alt.split(' + ').map(a => `<div>${esc(a)}</div>`).join('')}<div class='sub'>${esc(p.reason)}</div>${more}` : p.med ? allMeds(p).map(m => `<div>${esc(mline(m))}${m.nx ? `<span class='sub'> · next ${fmt(m.nx)}</span>` : ''}</div>`).join('') : '<span class=sub>—</span>') + st }

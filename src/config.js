@@ -1,4 +1,4 @@
-import { ago } from './lib/dates.js';
+import { ago } from './lib/date.js';
 
 export const CONDS = ['Asthma', 'Hypertension', 'Heart Failure', 'Diabetes Type 1', 'Diabetes Type 2', 'Epilepsy', 'Other (specify)'];
 export const STD = CONDS.filter(c => c !== 'Other (specify)');

@@ -1,7 +1,7 @@
 import { condAdd, medAdd } from '../components/medication-picker.js';
 import { stSec } from '../components/short-term-fields.js';
 import { allMeds, condsOf, mline } from '../lib/catalog.js';
-import { age, durTxt, fmt } from '../lib/dates.js';
+import { age, durTxt, fmt } from '../lib/date.js';
 import { esc, kv } from '../lib/dom.js';
 import { info } from '../lib/status.js';
 

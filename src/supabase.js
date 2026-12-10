@@ -1,5 +1,5 @@
 import { blankM, seed, seedCat } from './config.js';
-import { ago, today } from './lib/dates.js';
+import { ago, today } from './lib/date.js';
 
 export const S = { auth: false, tab: 'dash', cat: seedCat(), view: null, pq: '', pc: 'All conditions', pts: seed(), q: '', c: 'All conditions', m: 'All medications', st: 'All statuses', disp: null, toast: false, sending: false, nm: blankM(), addMed: false, form: blank() };
 try { const r = localStorage.getItem('clinicpharm'); if (r) { const j = JSON.parse(r); if (Array.isArray(j) && j.length) S.pts = j.map(p => { const f = c => c === 'Hypertension/Heart Failure' ? 'Hypertension' : c; return { ...p, cond: f(p.cond), ...(Array.isArray(p.extra) ? { extra: p.extra.map(f) } : {}) } }) } } catch (e) { }
