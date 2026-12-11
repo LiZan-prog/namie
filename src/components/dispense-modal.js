@@ -23,6 +23,7 @@ export function openDispenseModal({ host, patient, catalog, onDone }) {
   const uncovered = conds.filter((c) => !meds.some((m) => conditionsFor(catalog, [c], m.medication).length));
   const pickers = uncovered.map((c) => ({ cond: c, picker: createMedicationPicker(catalog, [c], { optional: true }) }));
 
+  /** Format a current medication line with its associated conditions. @param {Object} m - Medication record. @returns {string} */
   const rxLine = (m) => {
     const forConds = conditionsFor(catalog, conds, m.medication);
     return `<div>${esc(medLine(m))}<div class="sub" style="font-weight:400">${esc(m.dose)}${forConds.length ? ' · for ' + esc(forConds.join(', ')) : ''}</div></div>`;
@@ -74,10 +75,12 @@ export function openDispenseModal({ host, patient, catalog, onDone }) {
   const form = overlay.querySelector('form');
   setShortTermRequired(form, 'dst_', false);
 
+  /** Remove the modal and its keyboard listener. @returns {void} */
   function close() {
     document.removeEventListener('keydown', onKey);
     overlay.remove();
   }
+  /** Close the modal when Escape is pressed. @param {KeyboardEvent} e - Key event. @returns {void} */
   function onKey(e) { if (e.key === 'Escape') close(); }
   document.addEventListener('keydown', onKey);
 

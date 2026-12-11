@@ -28,14 +28,17 @@ export function createMedicationPicker(catalog, conditions, { optional = false }
       <div><label>Dose and frequency</label><input data-f="dose" placeholder="e.g. 1 tablet twice daily"></div>
     </div>`;
 
+  /** Get a field by data-f key. @param {string} name - Field key. @returns {HTMLElement|null} */
   const f = (name) => el.querySelector(`[data-f="${name}"]`);
 
+  /** Populate strength choices for the selected medication. @returns {void} */
   function fillStrengths() {
     const list = strengthsFor(catalog, conditions, f('med').value);
     f('str').innerHTML = `<option value="">Not specified</option>${opts([...list, OTHER], '')}`;
     syncOther();
   }
 
+  /** Synchronize custom-medication and custom-strength input visibility. @returns {void} */
   function syncOther() {
     const medOther = f('med').value === OTHER;
     const strOther = f('str').value === OTHER;
@@ -51,6 +54,10 @@ export function createMedicationPicker(catalog, conditions, { optional = false }
   });
   fillStrengths();
 
+  /**
+   * Read the current picker values.
+   * @returns {Object|null} Medication fields, or null for an empty optional picker.
+   */
   function read() {
     if (optional && !f('med').value) return null;
     const med = f('med').value === OTHER ? f('medOther').value : f('med').value;

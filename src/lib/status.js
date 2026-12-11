@@ -1,7 +1,11 @@
 import { addDays, dayNum, iso, today } from './date.js';
 
-// Works out when a patient's next refill is due and how to label it.
-// Patients who have never been given medication sort to the bottom (diff 9999).
+/**
+ * Calculate refill due date, sorting distance, status kind, and display label.
+ * Patients who have never received medication use diff 9999.
+ * @param {Object} p - Patient record with refill fields.
+ * @returns {{nextDue: string, diff: number, kind: string, label: string}}
+ */
 export function dueInfo(p) {
   if (!p.last_given) return { nextDue: '', diff: 9999, kind: 'none', label: 'No medication given' };
   const due = dayNum(p.last_given) + Number(p.refill_every);
@@ -13,18 +17,21 @@ export function dueInfo(p) {
   return { nextDue, diff, kind: 'ok', label: 'On track' };
 }
 
-// All chronic conditions of a patient: the main one first, then any additional ones.
+/** Return all chronic conditions, with the primary condition first. */
 export const conditionsOf = (p) => [p.condition, ...(p.extra_conditions || [])].filter(Boolean);
 
-// "Amlodipine 10mg tablet"
+/** Format a medication record as name, strength, and lowercase form. @param {Object} m - Medication record. @returns {string} */
 export const medLine = (m) => [m.medication, m.strength, (m.form || '').toLowerCase()].filter(Boolean).join(' ');
 
+/** Calculate the inclusive final short-term treatment date. @param {Object} s - Treatment record. @returns {string} */
 export const shortTermEnd = (s) => addDays(s.prescribed_on, Number(s.days) - 1);
+/** Determine whether a short-term treatment is active today. @param {Object} s - Treatment record. @returns {boolean} */
 export const shortTermActive = (s) => dayNum(today()) <= dayNum(s.prescribed_on) + Number(s.days) - 1;
 
+/** Extract the first word of a medication name. @param {string} name - Medication name. @returns {string} */
 const first = (name) => String(name || '').split(' ')[0];
 
-// First words of every drug a patient has (used by the dashboard medication filter).
+/** Extract first words from regular, substitute, and short-term drug names. @param {Object} p - Patient record. @returns {string[]} */
 export const medNames = (p) =>
   [
     ...p.medications.map((m) => first(m.medication)),

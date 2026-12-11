@@ -4,22 +4,33 @@ import { ageFrom } from '../lib/date.js';
 import { conditionsOf } from '../lib/status.js';
 import { $, esc, opts, showLoadError } from '../lib/dom.js';
 
-// Patient list: count per condition, search, condition filter, and a link to each patient.
+/**
+ * Render the patient list page with condition counts and name/ID filtering.
+ * @param {HTMLElement} view - Page container managed by src/main.js.
+ * @returns {Promise<void>} Resolves after patient data is loaded and rendered.
+ */
 export async function render(view) {
   const s = { patients: [], q: '', cond: 'All conditions' };
   const groups = [...CONDITIONS, 'Other']; // "Other" = conditions typed in by hand
 
-  // A patient with several conditions is counted under each of them.
+  /**
+   * Determine whether a patient belongs to a condition group.
+   * @param {Object} p - Patient record.
+   * @param {string} c - Condition or "Other".
+   * @returns {boolean}
+   */
   const inGroup = (p, c) => (c === 'Other'
     ? conditionsOf(p).some((x) => !CONDITIONS.includes(x))
     : conditionsOf(p).includes(c));
 
+  /** Filter patient rows and redraw condition cards and table. @returns {void} */
   function drawList() {
     const q = s.q.toLowerCase();
     const rows = s.patients.filter(
       (p) => (p.name.toLowerCase().includes(q) || p.pid.toLowerCase().includes(q)) &&
         (s.cond === 'All conditions' || inGroup(p, s.cond)),
     );
+    /** Render one condition-count card. @param {string} value - Filter value. @param {string} label - Card label. @param {number} count - Matching patient count. @returns {string} */
     const card = (value, label, count) =>
       `<button type="button" class="box cc ${s.cond === value ? 'on' : ''}" data-cond="${esc(value)}"><span>${esc(label)}</span><b>${count}</b></button>`;
     $('#cards', view).innerHTML =
@@ -34,6 +45,7 @@ export async function render(view) {
       : `<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--mut)">No patients found.</td></tr>`;
   }
 
+  /** Render the patient page shell and initial filtered rows. @returns {void} */
   function draw() {
     view.innerHTML = `
       <div class="top"><h2>Patients</h2><a class="btn p" href="#/patients/new">+ Add patient</a></div>

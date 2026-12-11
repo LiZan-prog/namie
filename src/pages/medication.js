@@ -2,11 +2,26 @@ import { CONDITIONS } from '../config.js';
 import { addCatalogRow, deleteCatalogRow, listCatalog, updateCatalogRow } from '../supabase.js';
 import { esc, notify, reportError, showLoadError } from '../lib/dom.js';
 
-// Medications page: the pharmacist edits the medication list for each condition
-// (names, strengths, and alternative medications). Changes save as soon as a field is left.
+/**
+ * Render medication-catalog editing for each configured chronic condition.
+ *
+ * Catalog changes save when a field loses focus and are reloaded after a row is
+ * added or removed.
+ *
+ * @param {HTMLElement} view - Page container managed by src/main.js.
+ * @returns {Promise<void>} Resolves after catalog data is loaded and rendered.
+ */
 export async function render(view) {
   let catalog = {};
 
+  /**
+   * Render a medication or alternative-medication section.
+   * @param {string} condition - Chronic condition name.
+   * @param {'medication'|'alternative'} kind - Catalog row kind.
+   * @param {string} title - Section heading.
+   * @param {string} addLabel - Label for the add button.
+   * @returns {string} Section HTML.
+   */
   function block(condition, kind, title, addLabel) {
     const list = (catalog[condition] || {})[kind === 'medication' ? 'meds' : 'alts'] || [];
     return `<div class="sub" style="font-weight:600;margin:0 0 8px;color:var(--fg)">${title}</div>
@@ -17,6 +32,7 @@ export async function render(view) {
       <button type="button" class="btn sm" data-add="${kind}" data-cond="${esc(condition)}">+ ${addLabel}</button>`;
   }
 
+  /** Render the complete medication catalog page. @returns {void} */
   function draw() {
     view.innerHTML = `<div class="top"><h2>Medications</h2></div>
       <p class="sub" style="margin:-8px 0 18px">The medications and alternatives for each condition. Changes save automatically and feed the dropdowns when adding or dispensing.</p>
@@ -26,6 +42,7 @@ export async function render(view) {
         ${block(condition, 'alternative', 'Alternative medications', 'Add alternative')}</div>`).join('')}`;
   }
 
+  /** Reload catalog data and redraw the page. @returns {Promise<void>} */
   async function reload() {
     catalog = await listCatalog();
     draw();

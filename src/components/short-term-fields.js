@@ -3,6 +3,11 @@ import { esc, opts } from '../lib/dom.js';
 
 // Fields for a short-term treatment (e.g. Coartem for malaria, 3 days).
 // "p" is a prefix for the field names, so the same fields can sit in two different forms.
+/**
+ * Build short-term treatment fields with a unique form-name prefix.
+ * @param {string} p - Prefix for all field names and IDs.
+ * @returns {string} Field HTML.
+ */
 export function shortTermFields(p) {
   return `
       <div class="two"><div><label>Medication</label><input name="${p}med" placeholder="e.g. Coartem"></div>
@@ -14,13 +19,25 @@ export function shortTermFields(p) {
                                     <datalist id="${p}list">${SHORT_TERM_REASONS.map((r) => `<option value="${esc(r)}">`).join('')}</datalist>`;
                                     }
 
-                                    // Make the key fields required (or not), e.g. only when a checkbox is ticked.
+                                    /** Set required validation for medication and condition fields.
+                                     * @param {HTMLFormElement} form - Form containing the fields.
+                                     * @param {string} p - Field-name prefix.
+                                     * @param {boolean} required - Whether required validation is enabled.
+                                     * @returns {void}
+                                     */
                                     export function setShortTermRequired(form, p, required) {
                                       form.elements[p + 'med'].required = required;
                                         form.elements[p + 'cond'].required = required;
                                         }
 
+                                        /**
+                                         * Read and normalize short-term field values.
+                                         * @param {HTMLFormElement} form - Form containing the fields.
+                                         * @param {string} p - Field-name prefix.
+                                         * @returns {Object} Short-term treatment fields.
+                                         */
                                         export function readShortTerm(form, p) {
+                                          /** Trim a prefixed form value. @param {string} n - Suffix after the prefix. @returns {string} */
                                           const v = (n) => form.elements[p + n].value.trim();
                                             return {
                                                 medication: v('med'),

@@ -5,7 +5,16 @@ import { altLabels } from '../lib/catalog.js';
 import { today } from '../lib/date.js';
 import { esc, notify, opts, showLoadError, toggle, withBusy } from '../lib/dom.js';
 
-// Add patient. The Medication section is optional (hidden until "Dispense medication" is clicked).
+/**
+ * Render the add-patient form.
+ *
+ * Medication and initial dispense fields are optional. When omitted, the
+ * patient is created without a refill interval or dispense history.
+ *
+ * @param {HTMLElement} view - Page container managed by src/main.js.
+ * @param {{go: (hash: string) => void}} options - Route-navigation callback.
+ * @returns {Promise<void>} Resolves after the form or load-error UI is rendered.
+ */
 export async function render(view, { go }) {
   let catalog;
   try {
@@ -62,12 +71,16 @@ export async function render(view, { go }) {
     </form></div>`;
 
   const form = view.querySelector('#af');
+  /** Find an element inside the add-patient view. @param {string} sel - CSS selector. @returns {Element|null} */
   const q = (sel) => view.querySelector(sel);
+  /** Resolve the primary condition or custom condition text. @returns {string} */
   const condition = () => (form.elements.cond.value === OTHER ? form.elements.custom.value.trim() : form.elements.cond.value);
   // The catalog is keyed by standard conditions; custom ("Other") conditions have no list.
   // With several conditions, the medication lists of all of them are offered together.
+  /** Get unique configured conditions used to scope medication pickers. @returns {string[]} */
   const medConds = () => [...new Set([form.elements.cond.value, ...extra.map((r) => r.cond)].filter((c) => c && c !== OTHER))];
 
+  /** Redraw the additional-condition editor. @returns {void} */
   function drawExtras() {
     q('#extras').innerHTML = extra.map((r, i) => `<div class="sb" style="margin:10px 0 0;padding:10px">
       <div style="display:flex;gap:8px;align-items:center"><select data-xc="${i}" aria-label="Additional condition">${opts([...CONDITIONS, OTHER], r.cond)}</select>
@@ -75,6 +88,7 @@ export async function render(view, { go }) {
       <input data-xo="${i}" placeholder="Specify condition" value="${esc(r.custom)}" style="margin-top:8px"${r.cond === OTHER ? ' required' : ' class="hide"'}></div>`).join('');
   }
 
+  /** Add a medication picker to the form. @returns {void} */
   function addPicker() {
     const wrap = document.createElement('div');
     const index = rows.length;
@@ -89,6 +103,7 @@ export async function render(view, { go }) {
     rows.push({ wrap, picker });
   }
 
+  /** Reset medication and alternative lists after conditions change. @returns {void} */
   function resetPickers() {
     q('#pickers').innerHTML = '';
     rows = [];
