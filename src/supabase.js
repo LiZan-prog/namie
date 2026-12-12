@@ -121,7 +121,11 @@ export async function createPatient(fields, medications) {
   try {
     if (medications.length) {
       check(
-        await db.from('patient_medications').insert(medications.map((m) => ({ ...m, patient_id: patient.id }))),
+        await db.from('patient_medications').insert(medications.map((m) => ({
+          ...m,
+          patient_id: patient.id,
+          next_refill: fields.last_given ? addDaysIso(fields.last_given, fields.refill_every) : null,
+        }))),
         'Saving medication',
       );
     }

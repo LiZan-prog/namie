@@ -44,6 +44,7 @@ export async function render(view, { go }) {
           <div><label>Sex</label><select name="sex" required><option value="">Select</option>${opts(SEX, '')}</select></div>
         </div>
         <div style="margin-top:14px"><label>Address</label><input name="addr" required placeholder="e.g. House number, street, area, town"></div>
+        <div style="margin-top:14px"><label>Village</label><input name="village" placeholder="e.g. Kashiba"></div>
       </div>
 
       <div class="box sec" id="medoff"><h3>Medication <span class="sub" style="font-weight:400">(optional)</span></h3>
@@ -181,6 +182,7 @@ export async function render(view, { go }) {
       dob: f.dob.value,
       sex: f.sex.value,
       address: f.addr.value.trim(),
+      village: f.village.value.trim(),
       condition: primary,
       extra_conditions: [...new Set(extra.map((r) => (r.cond === OTHER ? r.custom.trim() : r.cond)).filter((c) => c && c !== primary))],
       refill_every: showMed ? Number(f.every.value) || DEFAULT_REFILL_DAYS : DEFAULT_REFILL_DAYS,
