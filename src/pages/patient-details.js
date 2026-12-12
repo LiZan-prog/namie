@@ -73,7 +73,7 @@ export async function render(view, { params, go }) {
     if (!p.medications.length) return '<p class="sub" style="margin:0">No medication has been dispensed yet.</p>';
     return `<div class="two" style="margin:0">
       <div><div class="sub" style="margin:0 0 2px">${p.medications.length > 1 ? 'Medications' : 'Medication'}</div>
-        <div style="font-weight:600">${p.medications.map((m) => `<div>${esc(medLine(m))}<span class="sub" style="font-weight:400"> · ${esc(m.dose)}</span>
+        <div style="font-weight:600">${p.medications.map((m) => `<div>${esc(medLine(m))}<span class="sub" style="font-weight:400"> · ${esc(m.dose)}${m.next_refill ? ' · next ' + esc(fmt(m.next_refill)) : ''}</span>
           <button type="button" class="x" data-del-med="${esc(m.id)}" aria-label="Remove medication" style="color:var(--mut);margin-left:6px">×</button></div>`).join('')}</div></div>
       ${kv('Refill every', p.refill_every + ' days')}${kv('Last given', p.last_given ? fmt(p.last_given) : '')}
       ${kv('Next due', info.nextDue ? fmt(info.nextDue) : '')}${kv('Status', info.label)}
@@ -115,7 +115,7 @@ export async function render(view, { params, go }) {
 
       <div class="box sec"><h3>Personal details</h3><div class="two" style="margin:0">
         ${kv('Full name', p.name)}${kv('Patient ID', p.pid)}${kv('Date of birth', p.dob ? `${fmt(p.dob)} (${age} yrs)` : '')}
-        ${kv('Sex', p.sex)}${kv('Phone number', p.phone)}${kv('Address', p.address)}${kv(p.extra_conditions.length ? 'Conditions' : 'Condition', conditionsOf(p).join(', '))}</div>
+        ${kv('Sex', p.sex)}${kv('Phone number', p.phone)}${kv('Address', p.address)}${kv('Village', p.village)}${kv(p.extra_conditions.length ? 'Conditions' : 'Condition', conditionsOf(p).join(', '))}</div>
         <div style="margin-top:14px" id="condslot">${conditionSlot(p)}</div></div>
 
       <div class="box sec"><h3>Current medication</h3>${medicationSection(p, info)}
@@ -131,8 +131,17 @@ export async function render(view, { params, go }) {
       ${shortTermSection(p)}
 
       <div class="box sec"><h3>Dispense history</h3>${s.history.length
-        ? `<div class="tw"><table style="min-width:420px"><thead><tr><th>Date</th><th>Medication given</th></tr></thead><tbody>
-          ${s.history.map((h) => `<tr><td>${fmt(h.dispensed_on)}</td><td>${h.alternative ? `${esc(h.alternative)} <span class="sub">(substitute)</span>` : esc(h.medications_given)}</td></tr>`).join('')}</tbody></table></div>`
+        ? `<div class="tw"><table style="min-width:520px"><thead><tr><th>Date</th><th>Medication given</th><th>Next refill</th></tr></thead><tbody>
+          ${s.history.map((h) => {
+            const d = h.medications_detail || [];
+            const given = h.alternative
+              ? `${esc(h.alternative)} <span class="sub">(substitute)</span>`
+              : d.length
+                ? d.map((x) => `<div>${esc(x.medication + (x.strength ? ' ' + x.strength : ''))}<span class="sub"> · ${esc(x.dose)}</span></div>`).join('')
+                : esc(h.medications_given);
+            const next = d.length ? d.map((x) => `<div>${x.next_refill ? esc(fmt(x.next_refill)) : '—'}</div>`).join('') : '—';
+            return `<tr><td>${fmt(h.dispensed_on)}</td><td>${given}</td><td>${next}</td></tr>`;
+          }).join('')}</tbody></table></div>`
         : '<p class="sub" style="margin:0">No dispenses recorded.</p>'}</div>
 
       <div style="text-align:right;margin-top:8px"><button class="btn sm" data-delete style="color:#7a0019">Delete patient</button></div>`;
@@ -153,6 +162,7 @@ export async function render(view, { params, go }) {
         <div class="two" style="margin:12px 0 0"><div><label>Date of birth</label><input name="dob" type="date" required max="${today()}" value="${esc(p.dob || '')}"></div>
           <div><label>Sex</label><select name="sex" required><option value="">Select</option>${opts(SEX, p.sex)}</select></div></div>
         <label style="margin-top:12px">Address</label><input name="addr" required value="${esc(p.address)}">
+        <label style="margin-top:12px">Village</label><input name="village" value="${esc(p.village || '')}">
         <label style="margin-top:12px">Refill every (days)</label><input name="every" type="number" min="1" required value="${esc(p.refill_every)}">
         <div class="acts" style="margin-top:20px"><button type="button" class="btn sm" data-close>Cancel</button><button class="btn p sm">Save</button></div>
       </form></div>`;
@@ -169,7 +179,7 @@ export async function render(view, { params, go }) {
       const ok = await withBusy(e.submitter, async () => {
         await updatePatient(id, {
           name: f.name.value.trim(), phone: f.phone.value.trim(), dob: f.dob.value, sex: f.sex.value,
-          address: f.addr.value.trim(), refill_every: Number(f.every.value) || p.refill_every,
+          address: f.addr.value.trim(), village: f.village.value.trim(), refill_every: Number(f.every.value) || p.refill_every,
         });
         return true;
       });

@@ -15,6 +15,15 @@ import { readShortTerm, setShortTermRequired, shortTermFields } from './short-te
 //
 // A patient can have several conditions. Conditions that already have a medication on file are
 // dispensed as usual; for conditions with none yet, the window offers a medication to add.
+
+/** Add days to an ISO date (YYYY-MM-DD) and return an ISO date. */
+function addDays(iso, n) {
+  const d = new Date(iso + 'T00:00:00');
+  d.setDate(d.getDate() + n);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
 export function openDispenseModal({ host, patient, catalog, onDone }) {
   const conds = conditionsOf(patient);
   const meds = patient.medications;
@@ -38,11 +47,29 @@ export function openDispenseModal({ host, patient, catalog, onDone }) {
       <form class="mb">
         ${hasMeds ? `<label>Standard prescription</label><div class="rx">${meds.map(rxLine).join('')}</div>` : ''}
         ${uncovered.length
-          ? `<label style="margin-top:14px">${hasMeds ? 'Other conditions with no medication on file' : 'Medication by condition'}</label><div id="newmeds"></div>`
-          : ''}
+      ? `<label style="margin-top:14px">${hasMeds ? 'Other conditions with no medication on file' : 'Medication by condition'}</label><div id="newmeds"></div>`
+      : ''}
         ${hasMeds ? '' : `<label>Refill every (days)</label><input name="every" type="number" min="1" value="${DEFAULT_REFILL_DAYS}">`}
         <label style="margin-top:14px">Dispensed date</label>
         <input type="date" name="date" required value="${today()}">
+                <div class="sb" style="margin-top:14px">
+          <b style="font-size:13px">Next refill</b>
+          <div style="margin-top:10px">
+            <label>Refill in</label>
+            <select name="interval">
+              <option value="auto">Same day for all medicines (standard)</option>
+              <option value="7">1 week (7 days)</option>
+              <option value="14">2 weeks (14 days)</option>
+              <option value="21">21 days</option>
+              <option value="30">30 days</option>
+              <option value="custom">Choose a date</option>
+            </select>
+            <input type="date" name="nextdate" class="hide" style="margin-top:8px">
+          </div>
+          ${meds.length > 1 ? `
+            <div class="sub" style="margin:12px 0 6px">All medicines are collected on the same day by default. Set a date below only for a medicine that should be refilled on a different day.</div>
+            ${meds.map((m, i) => `<label>${esc(m.medication)}</label><input type="date" name="nx_${i}" style="margin-bottom:8px">`).join('')}` : ''}
+        </div>
         <label class="chk" style="margin-top:14px"><input type="checkbox" name="isAlt">Alternative medication substituted</label>
         <div id="altbox" class="hide" style="margin-top:12px">
           <label>Alternative given</label>
@@ -101,6 +128,10 @@ export function openDispenseModal({ host, patient, catalog, onDone }) {
       toggle(overlay.querySelector('#stbox'), t.checked);
       setShortTermRequired(form, 'dst_', t.checked);
     }
+    else if (t.name === 'interval') {
+      toggle(form.elements.nextdate, t.value === 'custom');
+      form.elements.nextdate.required = t.value === 'custom';
+    }
   });
 
   form.addEventListener('submit', async (e) => {
@@ -114,11 +145,22 @@ export function openDispenseModal({ host, patient, catalog, onDone }) {
     const alternative = isAlt
       ? (form.elements.altsel.value === OTHER ? form.elements.altother.value : form.elements.altsel.value).trim()
       : '';
+    const dispensed = form.elements.date.value;
+    const interval = form.elements.interval.value;
+    const shared = interval === 'custom'
+      ? form.elements.nextdate.value
+      : interval === 'auto' ? null : addDays(dispensed, Number(interval));
+    const medicationRefills = meds.map((m, i) => {
+      const own = form.elements[`nx_${i}`];
+      return { medicationId: m.id, nextRefill: (own && own.value) || shared };
+    });
     const ok = await withBusy(e.submitter, async () => {
       await recordDispense(patient, {
         date: form.elements.date.value,
         newMedications,
         refillEvery: Number(form.elements.every && form.elements.every.value) || DEFAULT_REFILL_DAYS,
+        nextRefill: shared,
+        medicationRefills,
         alternative,
         reason: isAlt ? form.elements.reason.value.trim() : '',
         shortTerm: form.elements.isSt.checked ? readShortTerm(form, 'dst_') : null,

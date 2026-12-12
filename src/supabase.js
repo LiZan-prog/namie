@@ -4,7 +4,7 @@
 // or a save fails, this is the one place to look.
 // =====================================================================
 import { createClient } from '@supabase/supabase-js';
-import { CONDITIONS } from './config.js';
+import { CONDITIONS, DEFAULT_REFILL_DAYS } from './config.js';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -175,6 +175,20 @@ export async function removeMedication(id) {
   check(await db.from('patient_medications').delete().eq('id', id), 'Removing medication');
 }
 
+/** Add days to an ISO date (YYYY-MM-DD) in local time. */
+function addDaysIso(iso, n) {
+  const d = new Date(iso + 'T00:00:00');
+  d.setDate(d.getDate() + n);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+/** Whole days from one ISO date to another. */
+function daysBetween(a, b) {
+  return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
+}
+
 // ---------- dispensing ----------
 /**
  * Load dispense history for a patient newest first.
@@ -236,13 +250,33 @@ export async function recordDispense(patient, opts) {
   const firstTime = meds.length === 0;
   const added = opts.newMedications || [];
   if (firstTime && !added.length) throw new Error('Select a medication for at least one condition.');
+
+  // Shared next-refill date: the one chosen in the window, or the usual interval.
+  const every = (firstTime && opts.refillEvery) || patient.refill_every || DEFAULT_REFILL_DAYS;
+  const sharedNext = opts.nextRefill || addDaysIso(opts.date, every);
+  const own = new Map(
+    (opts.medicationRefills || []).filter((r) => r.nextRefill).map((r) => [r.medicationId, r.nextRefill]),
+  );
+  const nextFor = (m) => own.get(m.id) || sharedNext;
+
   if (added.length) {
     const rows = check(
-      await db.from('patient_medications').insert(added.map((m) => ({ ...m, patient_id: patient.id }))).select(),
+      await db.from('patient_medications')
+        .insert(added.map((m) => ({ ...m, patient_id: patient.id, next_refill: sharedNext })))
+        .select(),
       'Saving medication',
     );
     meds = [...meds, ...[...rows].sort(byCreated)];
   }
+
+  // Existing medications get their own next-refill date.
+  await Promise.all(patient.medications.map(async (m) => {
+    check(
+      await db.from('patient_medications').update({ next_refill: nextFor(m) }).eq('id', m.id),
+      'Updating refill date',
+    );
+  }));
+
   const given = meds.map((m) => m.medication + (m.strength ? ' ' + m.strength : '')).join(' + ');
   check(
     await db.from('dispenses').insert({
@@ -250,15 +284,24 @@ export async function recordDispense(patient, opts) {
       dispensed_on: opts.date,
       alternative: opts.alternative || '',
       medications_given: given,
+      medications_detail: meds.map((m) => ({
+        medication: m.medication,
+        strength: m.strength || '',
+        dose: m.dose || '',
+        next_refill: nextFor(m),
+      })),
     }),
     'Recording dispense',
   );
+
+  // The patient's overall due date follows the earliest medication date.
+  const earliest = meds.map(nextFor).sort()[0];
   const patch = {
     last_given: opts.date,
     alt_medication: opts.alternative || '',
     alt_reason: opts.alternative ? opts.reason || '' : '',
+    refill_every: Math.max(1, daysBetween(opts.date, earliest)),
   };
-  if (firstTime && opts.refillEvery) patch.refill_every = opts.refillEvery;
   check(await db.from('patients').update(patch).eq('id', patient.id), 'Updating patient');
   if (opts.shortTerm) await addShortTerm(patient.id, { ...opts.shortTerm, prescribed_on: opts.date });
 }
